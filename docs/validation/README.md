@@ -56,4 +56,4 @@ Later versioned records must identify commit/candidate, actual OS build and host
 
 On 2026-12-10, `--hide-item-errors` passed rustfmt, Clippy, all 47 ordinary tests, and offline package and independent source-install verification on x64 Windows build 26300 with Rust 1.100.0. A read-only comparison of `regqry --key-root HKLM\SOFTWARE --view 64 --key '^Microsoft$'` with and without the flag yielded one matching key, 107 counted errors, and exit 2 in both runs. The flag reduced individual diagnostics from 107 to zero.
 
-The local shell probe covered cmd and Windows PowerShell 5.1 after excluding the inaccessible PowerShell 7 app alias from the test process search path. PowerShell 7 and hosted release acceptance for this change remain pending.
+The local no-query shell probe passed for cmd, Windows PowerShell 5.1, and PowerShell 7.7.1. The PowerShell 7 rerun ran outside the sandbox with `REGQRY_TEST_PWSH` set to the executable path reported by `pwsh`. Hosted release acceptance for this change remains pending.
