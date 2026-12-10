@@ -41,6 +41,7 @@ fn long_help_lists_aliases_and_contract() {
         "MATCHING",
         "data-case-insensitive",
         "data-glob-case-insensitive",
+        "--hide-item-errors",
         "130",
         "HKCU",
         "HKLM",
@@ -101,6 +102,7 @@ fn otherwise_valid_patterns_are_validated_before_registry_access() {
         vec!["--key-root", r"HKCU\Software", "--key-glob", r"**\Acme"],
         vec!["--data=-legacy"],
         vec!["--data-not-set", "--data-not-set"],
+        vec!["--hide-item-errors", "--hide-item-errors"],
     ] {
         args.push("--key-root=HKCU:");
         let result = command()

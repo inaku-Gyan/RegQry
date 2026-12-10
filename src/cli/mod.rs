@@ -96,6 +96,18 @@ pub(crate) fn command() -> Command {
                 .help_heading("Scope")
                 .help("Select 32 or 64 (repeatable; default: all supported views)")
                 .value_parser(["32", "64"]),
+        )
+        .arg(
+            Arg::new("hide-item-errors")
+                .long("hide-item-errors")
+                .action(ArgAction::SetTrue)
+                .help_heading("Output")
+                .help("Hide diagnostics for individual descendant keys and values")
+                .long_help(
+                    "Hide diagnostics for individual descendant keys and values. The command \
+                     reports search-root errors and output errors. Incomplete queries print the \
+                     error count and exit with status 2.",
+                ),
         );
 
     for (name, help, parser, heading) in [
@@ -273,7 +285,11 @@ pub(crate) fn run() -> ExitCode {
             };
             let stdout = std::io::stdout();
             let stderr = std::io::stderr();
-            let mut output = crate::output::Output::new(stdout.lock(), stderr.lock());
+            let mut output = crate::output::Output::new(
+                stdout.lock(),
+                stderr.lock(),
+                matches.get_flag("hide-item-errors"),
+            );
             ExitCode::from(
                 crate::query::execute(&plan, &environment, &source, &mut output, &cancelled).code(),
             )

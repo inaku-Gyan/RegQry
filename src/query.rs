@@ -200,11 +200,22 @@ impl Seen {
         Ok(true)
     }
 }
+pub(crate) enum DiagnosticKind {
+    Item,
+    Root,
+    Output,
+}
+
 pub(crate) trait Sink {
     fn key(&mut self, target: &Target) -> io::Result<()>;
     fn value(&mut self, target: &Target, value: Option<&RawValue>) -> io::Result<()>;
-    fn diagnostic(&mut self, target: &Target, operation: &str, error: &io::Error)
-    -> io::Result<()>;
+    fn diagnostic(
+        &mut self,
+        kind: DiagnosticKind,
+        target: &Target,
+        operation: &str,
+        error: &io::Error,
+    ) -> io::Result<()>;
     fn finish(&mut self, summary: &Summary) -> io::Result<()>;
 }
 #[derive(Default, Debug)]
@@ -237,13 +248,17 @@ struct Run<'a, S: Sink> {
     cancelled: &'a AtomicBool,
 }
 impl<S: Sink> Run<'_, S> {
-    fn error(&mut self, target: &Target, operation: &str, error: io::Error) {
+    fn error(&mut self, kind: DiagnosticKind, target: &Target, operation: &str, error: io::Error) {
         if self.cancelled.load(AtomicOrdering::Relaxed) {
             return;
         }
         self.summary.incomplete = true;
         self.summary.errors = self.summary.errors.saturating_add(1);
-        if self.sink.diagnostic(target, operation, &error).is_err() {
+        if self
+            .sink
+            .diagnostic(kind, target, operation, &error)
+            .is_err()
+        {
             self.summary.output_failed = true;
         }
     }
@@ -263,12 +278,17 @@ impl<S: Sink> Run<'_, S> {
                     self.summary.output_failed = true;
                     self.summary.incomplete = true;
                     self.summary.errors = self.summary.errors.saturating_add(1);
-                    let _ = self.sink.diagnostic(target, "write result", &error);
+                    let _ = self.sink.diagnostic(
+                        DiagnosticKind::Output,
+                        target,
+                        "write result",
+                        &error,
+                    );
                 } else {
                     self.summary.matched = true;
                 }
             }
-            Err(e) => self.error(target, "deduplicate identity", e),
+            Err(e) => self.error(DiagnosticKind::Item, target, "deduplicate identity", e),
         }
     }
     fn values<R: Source>(
@@ -283,7 +303,7 @@ impl<S: Sink> Run<'_, S> {
         let key = match source.open_child(parent, child, target.view, true) {
             Ok(key) => key,
             Err(e) => {
-                self.error(target, "open values", e);
+                self.error(DiagnosticKind::Item, target, "open values", e);
                 return;
             }
         };
@@ -298,7 +318,7 @@ impl<S: Sink> Run<'_, S> {
                     Ok(Some(name)) => name,
                     Ok(None) => break,
                     Err(e) => {
-                        self.error(target, "enumerate values", e);
+                        self.error(DiagnosticKind::Item, target, "enumerate values", e);
                         break;
                     }
                 };
@@ -312,15 +332,18 @@ impl<S: Sink> Run<'_, S> {
                         Ok(value) => match plan.value_matches(&value, env) {
                             Ok(true) => self.emit(&value_target, Some(&value)),
                             Ok(false) => {}
-                            Err(e) => self.error(&value_target, "match value", e),
+                            Err(e) => {
+                                self.error(DiagnosticKind::Item, &value_target, "match value", e)
+                            }
                         },
-                        Err(e) => self.error(&value_target, "read value", e),
+                        Err(e) => self.error(DiagnosticKind::Item, &value_target, "read value", e),
                     }
                 }
                 match index.checked_add(1) {
                     Some(next) => index = next,
                     None => {
                         self.error(
+                            DiagnosticKind::Item,
                             target,
                             "enumerate values",
                             io::Error::other("value index overflow"),
@@ -343,11 +366,13 @@ impl<S: Sink> Run<'_, S> {
                         Err(e) if registry::confirmed_value_missing(&e) => {
                             self.emit(&missing, None)
                         }
-                        Err(e) => self.error(&missing, "confirm default value", e),
+                        Err(e) => {
+                            self.error(DiagnosticKind::Item, &missing, "confirm default value", e)
+                        }
                     }
                 }
                 Ok(false) => {}
-                Err(e) => self.error(target, "match default name", e),
+                Err(e) => self.error(DiagnosticKind::Item, target, "match default name", e),
             }
         }
     }
@@ -380,6 +405,7 @@ pub(crate) fn execute<R: Source, S: Sink>(
                 Ok(full) => full,
                 Err(e) => {
                     run.error(
+                        DiagnosticKind::Root,
                         &Target {
                             view: *view,
                             key: root.hive.into(),
@@ -399,7 +425,7 @@ pub(crate) fn execute<R: Source, S: Sink>(
             let key = match source.open_root(root, *view) {
                 Ok(key) => key,
                 Err(e) => {
-                    run.error(&target, "open root", e);
+                    run.error(DiagnosticKind::Root, &target, "open root", e);
                     continue;
                 }
             };
@@ -413,6 +439,11 @@ pub(crate) fn execute<R: Source, S: Sink>(
                 if run.stopped() {
                     break 'roots;
                 }
+                let enumeration_kind = if frame.relative.is_empty() {
+                    DiagnosticKind::Root
+                } else {
+                    DiagnosticKind::Item
+                };
                 let child = match source.child_at(&frame.key, frame.index) {
                     Ok(Some(child)) => child,
                     Ok(None) => {
@@ -421,6 +452,7 @@ pub(crate) fn execute<R: Source, S: Sink>(
                     }
                     Err(e) => {
                         run.error(
+                            enumeration_kind,
                             &Target {
                                 view: *view,
                                 key: frame.full.clone(),
@@ -444,6 +476,7 @@ pub(crate) fn execute<R: Source, S: Sink>(
                     Ok(paths) => paths,
                     Err(e) => {
                         run.error(
+                            DiagnosticKind::Item,
                             &Target {
                                 view: *view,
                                 key: frame.full.clone(),
@@ -467,7 +500,7 @@ pub(crate) fn execute<R: Source, S: Sink>(
                     }
                     Ok(true) => run.emit(&target, None),
                     Ok(false) => {}
-                    Err(e) => run.error(&target, "match key", e),
+                    Err(e) => run.error(DiagnosticKind::Item, &target, "match key", e),
                 }
                 if run.stopped() {
                     break 'roots;
@@ -475,6 +508,7 @@ pub(crate) fn execute<R: Source, S: Sink>(
                 let opened = source.open_child(&frame.key, &child.name, *view, false);
                 if next_index.is_none() {
                     run.error(
+                        enumeration_kind,
                         &target,
                         "enumerate subkeys",
                         io::Error::other("subkey index overflow"),
@@ -484,7 +518,12 @@ pub(crate) fn execute<R: Source, S: Sink>(
                 match opened {
                     Ok(key) => {
                         if let Err(e) = stack.try_reserve(1) {
-                            run.error(&target, "grow traversal stack", io::Error::other(e));
+                            run.error(
+                                DiagnosticKind::Item,
+                                &target,
+                                "grow traversal stack",
+                                io::Error::other(e),
+                            );
                             continue;
                         }
                         stack.push(Frame {
@@ -494,7 +533,7 @@ pub(crate) fn execute<R: Source, S: Sink>(
                             relative,
                         });
                     }
-                    Err(e) => run.error(&target, "open subkeys", e),
+                    Err(e) => run.error(DiagnosticKind::Item, &target, "open subkeys", e),
                 }
             }
         }

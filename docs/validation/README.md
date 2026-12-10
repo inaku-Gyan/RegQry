@@ -51,3 +51,9 @@ The first actual hosted x64/ARM64 execution, its integration failures/fixes and 
 | First local crates.io initialization, Trusted Publisher, registry installs and immutable release | 0.1.3 local bootstrap, actual official OIDC/recovery, both hosted registry installs, immutable publication and eleven anonymous asset checks passed; bootstrap credential cleanup completed |
 
 Later versioned records must identify commit/candidate, actual OS build and host/process/target architecture, compiler/SDK, user token/setup privileges, input fixture ownership, exact commands/output/exit/cleanup, and CLI/source/ZIP/test-bundle hashes. An unexecuted or missing case is never pass. Keep raw/structured evidence and test bundles with the final Release, with stable pointers here; Actions artifacts alone are temporary.
+
+## Unreleased development checks
+
+On 2026-12-10, `--hide-item-errors` passed rustfmt, Clippy, all 47 ordinary tests, and offline package and independent source-install verification on x64 Windows build 26300 with Rust 1.100.0. A read-only comparison of `regqry --key-root HKLM\SOFTWARE --view 64 --key '^Microsoft$'` with and without the flag yielded one matching key, 107 counted errors, and exit 2 in both runs. The flag reduced individual diagnostics from 107 to zero.
+
+The local shell probe covered cmd and Windows PowerShell 5.1 after excluding the inaccessible PowerShell 7 app alias from the test process search path. PowerShell 7 and hosted release acceptance for this change remain pending.

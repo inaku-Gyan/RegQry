@@ -111,13 +111,20 @@ impl Source for Memory {
     }
 }
 fn run<R: Source>(plan: &Plan, source: &R) -> (Summary, String, String) {
+    run_with_output(plan, source, false)
+}
+fn run_with_output<R: Source>(
+    plan: &Plan,
+    source: &R,
+    hide_item_errors: bool,
+) -> (Summary, String, String) {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let result = execute(
         plan,
         &Environment::from_entries(vec![("A".into(), "expanded".into())]),
         source,
-        &mut Output::new(&mut stdout, &mut stderr),
+        &mut Output::new(&mut stdout, &mut stderr, hide_item_errors),
         &AtomicBool::new(false),
     );
     (
@@ -405,19 +412,14 @@ fn a_failed_range_does_not_hide_other_roots_or_independent_value_access() {
         .get_mut("HKCU\\Vendor\\Acme")
         .unwrap()
         .deny_enum = true;
-    let (summary, stdout, stderr) = run(
-        &plan(&[
-            "--key-root",
-            "HKCU",
-            "--key-root",
-            "HKCU\\Vendor",
-            "--name",
-            "A",
-            "--view",
-            "64",
-        ]),
-        &source,
-    );
+    let query = plan(&[
+        "--key-root=HKCU",
+        "--key-root=HKCU\\Vendor",
+        "--key-root=HKCU\\Missing",
+        "--name=A",
+        "--view=64",
+    ]);
+    let (summary, stdout, stderr) = run(&query, &source);
     assert_eq!(summary.code(), 2);
     assert!(stdout.contains("\"A\""));
     assert!(
@@ -425,6 +427,13 @@ fn a_failed_range_does_not_hide_other_roots_or_independent_value_access() {
             && stderr.contains("open subkeys")
             && stderr.contains("search incomplete")
     );
+    let (hidden_summary, hidden_stdout, hidden_stderr) = run_with_output(&query, &source, true);
+    assert_eq!(hidden_summary.code(), 2);
+    assert_eq!(hidden_stdout, stdout);
+    assert!(hidden_stderr.contains("HKCU: enumerate subkeys: Win32 5:"));
+    assert!(hidden_stderr.contains("HKCU\\Missing: open root: Win32 2:"));
+    assert!(!hidden_stderr.contains("open subkeys"));
+    assert!(hidden_stderr.ends_with("regqry: search incomplete (3 errors)\n"));
 }
 #[test]
 fn identity_comparison_is_case_insensitive_but_views_and_value_names_are_distinct() {
@@ -528,6 +537,10 @@ fn deleted_keys_and_read_failures_are_never_missing_default_values() {
         assert_eq!(summary.code(), 2);
         assert!(stdout.is_empty());
         assert!(stderr.contains(&format!("Win32 {code}:")) && stderr.contains("search incomplete"));
+        let (hidden_summary, hidden_stdout, hidden_stderr) = run_with_output(&query, &source, true);
+        assert_eq!(hidden_summary.code(), 2);
+        assert!(hidden_stdout.is_empty());
+        assert_eq!(hidden_stderr, "regqry: search incomplete (1 error)\n");
     }
 }
 struct Interrupting<'a> {
@@ -548,7 +561,13 @@ impl Sink for Interrupting<'_> {
     fn value(&mut self, target: &Target, _: Option<&RawValue>) -> io::Result<()> {
         self.key(target)
     }
-    fn diagnostic(&mut self, _: &Target, _: &str, _: &io::Error) -> io::Result<()> {
+    fn diagnostic(
+        &mut self,
+        _: DiagnosticKind,
+        _: &Target,
+        _: &str,
+        _: &io::Error,
+    ) -> io::Result<()> {
         Ok(())
     }
     fn finish(&mut self, _: &Summary) -> io::Result<()> {
@@ -597,7 +616,7 @@ fn a_closed_windows_pipe_on_write_or_flush_stops_the_query_with_status_two() {
             &plan(&["--key-root=HKCU", "--view=64"]),
             &Environment::from_entries(vec![]),
             &source,
-            &mut Output::new(writer, &mut stderr),
+            &mut Output::new(writer, &mut stderr, true),
             &AtomicBool::new(false),
         );
         assert_eq!(summary.code(), 2);
