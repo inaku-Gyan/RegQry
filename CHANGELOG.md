@@ -4,6 +4,12 @@ Version entries are reviewed before their release tags. See [GitHub Releases](ht
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-10
+
+### Added
+
+- `--hide-item-errors` suppresses individual diagnostics for descendant keys and values. The command reports search-root failures and summarizes all errors in an incomplete query.
+
 ## [0.1.3] - 2026-11-20
 
 Initial read-only registry search candidate, with the features and limitations listed under 0.1.0.

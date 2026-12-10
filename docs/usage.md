@@ -21,6 +21,7 @@ regqry --name 'Path' --data-i 'vendor'
 regqry --name '^$'
 regqry --data-not-set
 regqry --type sz --type dword --not-type dword
+regqry --key-root 'HKLM\Software' --hide-item-errors
 ```
 
 `--name Path` is a substring regex; `--name '^Path$'` constrains the whole name. To locate a known key itself, use its parent as the root. With only root/key/time/view conditions, results are keys. A name/data/type condition selects individual values. `--name '.*'` enumerates actual values; only explicit `--data-not-set` adds missing-default states.
@@ -30,3 +31,5 @@ Each argument takes one value; repeat the option for multiple conditions. Use `-
 The agreed query exit codes are 0 for complete queries with matches, 1 for complete zero matches, 2 for invalid input/incomplete execution/output failure, and 130 for cancellation. Zero matches produce no stdout or stderr. Partial failures retain prior results but still exit 2. Live traversal is not a consistent registry snapshot.
 
 Default output streams consecutive values grouped by key/view, preserving full identity. It is fixed UTF-8 text; diagnostics use stderr. Previews are explicitly limited and marked when truncated, and do not limit matching. Extra output-format/detail controls are deferred.
+
+Use `--hide-item-errors` to suppress individual diagnostics for descendant keys and values, such as `Access is denied`. Matches go to stdout as usual. Argument errors, failures to open or enumerate a search root, and output failures are reported. An incomplete query still prints `search incomplete (N errors)` to stderr and exits 2, counting hidden diagnostics. Using the flag by itself searches the default roots and views.

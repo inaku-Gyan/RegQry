@@ -1,5 +1,5 @@
 use crate::{
-    query::{Sink, Summary, Target},
+    query::{DiagnosticKind, Sink, Summary, Target},
     value::{Decoded, RawValue},
 };
 use std::{
@@ -140,13 +140,15 @@ fn type_name(kind: u32) -> &'static str {
 pub(crate) struct Output<W, E> {
     stdout: W,
     stderr: E,
+    hide_item_errors: bool,
     last_key: Option<(crate::registry::View, std::ffi::OsString)>,
 }
 impl<W: Write, E: Write> Output<W, E> {
-    pub(crate) fn new(stdout: W, stderr: E) -> Self {
+    pub(crate) fn new(stdout: W, stderr: E, hide_item_errors: bool) -> Self {
         Self {
             stdout,
             stderr,
+            hide_item_errors,
             last_key: None,
         }
     }
@@ -209,10 +211,14 @@ impl<W: Write, E: Write> Sink for Output<W, E> {
     }
     fn diagnostic(
         &mut self,
+        kind: DiagnosticKind,
         target: &Target,
         operation: &str,
         error: &io::Error,
     ) -> io::Result<()> {
+        if self.hide_item_errors && matches!(kind, DiagnosticKind::Item) {
+            return Ok(());
+        }
         let value = target
             .name
             .as_ref()
@@ -275,7 +281,7 @@ mod tests {
     fn grouped_output_matches_the_agreed_default_and_unset_layout() {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
-        let mut output = Output::new(&mut stdout, &mut stderr);
+        let mut output = Output::new(&mut stdout, &mut stderr, false);
         let target = Target {
             view: crate::registry::View::V64,
             key: "HKCU\\Software\\Acme".into(),
