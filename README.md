@@ -2,7 +2,7 @@
 
 A Windows Registry query CLI written in Rust. Find keys and values using field-specific filters, then inspect their types and data previews. Queries are read-only and stream results as they are found.
 
-The command and Cargo package are both named `regqry`. Version [0.1.3 is available on GitHub](https://github.com/inaku-Gyan/RegQry/releases/tag/v0.1.3) and [crates.io](https://crates.io/crates/regqry/0.1.3). See the [validation status](https://github.com/inaku-Gyan/RegQry/blob/main/docs/validation/README.md) for actual release checks and deferred coverage.
+The command and Cargo package are both named `regqry`. Published versions are listed on [GitHub Releases](https://github.com/inaku-Gyan/RegQry/releases) and [crates.io](https://crates.io/crates/regqry). See the [validation status](https://github.com/inaku-Gyan/RegQry/blob/main/docs/validation/README.md) for actual release checks and deferred coverage.
 
 ```powershell
 regqry --key-root 'HKCU\Software' --key 'terminal'
@@ -19,7 +19,7 @@ For a published version, download the Windows ZIP matching your native architect
 Alternatively, install the published Cargo package on Windows:
 
 ```powershell
-cargo install regqry --version 0.1.3 --locked
+cargo install regqry --version 0.2.0 --locked
 ```
 
 Cargo installation requires Rust 1.100.0 or a newer accepted compiler, native MSVC C++ build tools, and a Windows SDK. Only Rust 1.100.0 is tested. Non-Windows compilation is deliberately rejected.
